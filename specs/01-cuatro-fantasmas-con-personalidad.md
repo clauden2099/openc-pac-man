@@ -97,7 +97,7 @@ Para elegir dirección en cada celda alineada:
 
 ## Plan de implementación
 
-1. **Navegación compartida en `src/js/game.js`.** Añadir `TARGET_TIE_BREAK`, `nearestGhostTile(raw)`, `bfsDistances(target)` y `stepToward(game, ghost, rawTarget)`. Hacer que la rama existente de `hunter` en `decideGhost` use `stepToward` hacia la celda redondeada de Pac-Man; dejar `random` como está. Prueba manual: abrir `src/index.html`, iniciar partida y confirmar que el cazador sale de la pen y rodea muros por la ruta más corta hasta Pac-Man; el fantasma aleatorio sigue igual y la consola no muestra errores.
+1. **Navegación compartida en `src/js/game.js`.** Añadir `TARGET_TIE_BREAK`, `nearestGhostTile(raw)`, `bfsDistances(target)` y `stepToward(game, ghost, rawTarget)`. Hacer que la rama existente de `hunter` en `decideGhost` use `stepToward` hacia la celda redondeada de Pac-Man; dejar `random` como está. Prueba manual: abrir `src/index.html`, iniciar partida y confirmar que el cazador sale de la pen y rodea muros por la ruta más corta hasta Pac-Man; el fantasma aleatorio sigue igual y la consola nco muestra errores.
 
 2. **Cuatro reglas de objetivo y despacho en `src/js/game.js`.** Añadir las constantes de personalidad y `ghostTarget(game, ghost)` con las cuatro reglas de la tabla. Sustituir el cuerpo de `decideGhost` por `g.dir = stepToward(game, g, ghostTarget(game, g))`. En `src/js/maze.js`, cambiar los dos `kind` existentes por `chaser` y `ambusher` para que la partida siga siendo funcional con dos fantasmas. Prueba manual: el rojo persigue por ruta más corta; el rosa apunta 4 celdas por delante y cambia de rumbo al girar Pac-Man; no quedan referencias a `hunter` ni `random` en `src/js/game.js`.
 

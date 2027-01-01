@@ -13,6 +13,9 @@ const OPPOSITE = { left: 'right', right: 'left', up: 'down', down: 'up' };
 const PACMAN_SPEED = 0.125; // 1/8 celda/frame -> alinea cada 8 frames
 const GHOST_SPEED = 0.1;    // 1/10 celda/frame
 
+// Orden de desempate para elegir direccion entre rutas de igual longitud.
+const TARGET_TIE_BREAK = [ 'up', 'left', 'down', 'right' ];
+
 // Crea una partida nueva. Copia MAZE (pristino) a game.grid para poder comer
 // dots sin destruir el original, y reiniciar.
 function createGame() {
@@ -110,6 +113,106 @@ function movePacman( game ) {
   wrapTunnel( p, width );
 }
 
+// Convierte un objetivo bruto en una celda transitable para fantasmas.
+// Si ya es transitable lo devuelve sin cambios; si es muro o cae fuera del
+// laberinto elige la celda transitable mas cercana por Manhattan, con
+// desempate por menor y y luego menor x.
+function nearestGhostTile( raw ) {
+  const H = MAZE.length;
+  const W = MAZE[ 0 ].length;
+  const rx = Math.round( raw.x );
+  const ry = Math.round( raw.y );
+  const inside =
+    ry >= 0 && ry < H && rx >= 0 && rx < W && MAZE[ ry ][ rx ] !== 1;
+  if ( inside ) return { x: rx, y: ry };
+
+  let best = null;
+  let bestDist = Infinity;
+  for ( let y = 0; y < H; y++ ) {
+    for ( let x = 0; x < W; x++ ) {
+      if ( MAZE[ y ][ x ] === 1 ) continue;
+      const dist = Math.abs( x - raw.x ) + Math.abs( y - raw.y );
+      if ( dist < bestDist ) {
+        bestDist = dist;
+        best = { x, y };
+      }
+    }
+  }
+  return best;
+}
+
+// Distancia BFS minima desde cada celda transitable hasta el objetivo.
+// Muros y celdas inalcanzables quedan en Infinity; el objetivo en 0.
+function bfsDistances( target ) {
+  const H = MAZE.length;
+  const W = MAZE[ 0 ].length;
+  const dist = [];
+  for ( let y = 0; y < H; y++ ) {
+    dist.push( new Array( W ).fill( Infinity ) );
+  }
+
+  const queue = [ target ];
+  dist[ target.y ][ target.x ] = 0;
+  let head = 0;
+
+  while ( head < queue.length ) {
+    const cell = queue[ head++ ];
+    const nextDist = dist[ cell.y ][ cell.x ] + 1;
+    for ( const dir of Object.keys( DIRS ) ) {
+      if ( !canMove( MAZE, cell.x, cell.y, dir, 'ghost' ) ) continue;
+      const d = DIRS[ dir ];
+      let nx = cell.x + d.x;
+      let ny = cell.y + d.y;
+      if ( ny === TUNNEL_ROW && ( nx < 0 || nx >= W ) ) {
+        nx = ( nx + W ) % W;
+      }
+      if ( dist[ ny ][ nx ] !== Infinity ) continue;
+      dist[ ny ][ nx ] = nextDist;
+      queue.push( { x: nx, y: ny } );
+    }
+  }
+
+  return dist;
+}
+
+// Elige la direccion hacia el objetivo bruto usando BFS, sin modificar el
+// fantasma. Respeta la regla de no reversa salvo en callejones sin salida.
+function stepToward( game, ghost, rawTarget ) {
+  const grid = game.grid;
+  const W = grid[ 0 ].length;
+  const target = nearestGhostTile( rawTarget );
+  const dist = bfsDistances( target );
+
+  const options = Object.keys( DIRS ).filter(
+    ( dir ) =>
+      dir !== OPPOSITE[ ghost.dir ] &&
+      canMove( grid, ghost.x, ghost.y, dir, 'ghost' )
+  );
+  // Sin salida (callejon): permitir el giro de 180.
+  const choices = options.length ? options : [ OPPOSITE[ ghost.dir ] ];
+
+  let best = null;
+  let bestDist = Infinity;
+  let firstChoice = null;
+  for ( const dir of TARGET_TIE_BREAK ) {
+    if ( !choices.includes( dir ) ) continue;
+    if ( firstChoice === null ) firstChoice = dir;
+    const d = DIRS[ dir ];
+    let nx = ghost.x + d.x;
+    const ny = ghost.y + d.y;
+    if ( ny === TUNNEL_ROW && ( nx < 0 || nx >= W ) ) {
+      nx = ( nx + W ) % W;
+    }
+    const nd = dist[ ny ][ nx ];
+    if ( nd < bestDist ) {
+      bestDist = nd;
+      best = dir;
+    }
+  }
+  if ( bestDist === Infinity ) return firstChoice || choices[ 0 ];
+  return best;
+}
+
 function decideGhost( game, g ) {
   const grid = game.grid;
   const p = game.pacman;
@@ -121,21 +224,10 @@ function decideGhost( game, g ) {
   const choices = options.length ? options : [ '' + OPPOSITE[ g.dir ] ];
 
   if ( g.kind === 'hunter' ) {
-    const px = Math.round( p.x );
-    const py = Math.round( p.y );
-    let best = choices[ 0 ];
-    let bestDist = Infinity;
-    for ( const dir of choices ) {
-      const d = DIRS[ dir ];
-      const nx = g.x + d.x;
-      const ny = g.y + d.y;
-      const dist = Math.abs( nx - px ) + Math.abs( ny - py );
-      if ( dist < bestDist ) {
-        bestDist = dist;
-        best = dir;
-      }
-    }
-    g.dir = best;
+    g.dir = stepToward( game, g, {
+      x: Math.round( p.x ),
+      y: Math.round( p.y ),
+    } );
   } else {
     g.dir = choices[ Math.floor( Math.random() * choices.length ) ];
   }
