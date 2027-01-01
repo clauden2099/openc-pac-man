@@ -16,6 +16,12 @@ const GHOST_SPEED = 0.1;    // 1/10 celda/frame
 // Orden de desempate para elegir direccion entre rutas de igual longitud.
 const TARGET_TIE_BREAK = [ 'up', 'left', 'down', 'right' ];
 
+// Constantes de personalidad de los fantasmas.
+const PINK_AHEAD = 4; // celdas por delante para ambusher
+const CYAN_AHEAD = 2; // celdas por delante para flanker
+const SHY_DISTANCE = 8; // umbral euclidiano para shy
+const SHY_CORNER = { x: 1, y: 29 }; // esquina inferior izquierda transitable
+
 // Crea una partida nueva. Copia MAZE (pristino) a game.grid para poder comer
 // dots sin destruir el original, y reiniciar.
 function createGame() {
@@ -213,24 +219,49 @@ function stepToward( game, ghost, rawTarget ) {
   return best;
 }
 
-function decideGhost( game, g ) {
-  const grid = game.grid;
+// Objetivo bruto de cada personalidad. Puede ser muro o estar fuera del
+// laberinto; stepToward lo normaliza con nearestGhostTile.
+function ghostTarget( game, ghost ) {
   const p = game.pacman;
+  const px = Math.round( p.x );
+  const py = Math.round( p.y );
+  const pd = DIRS[ p.dir ];
 
-  const options = Object.keys( DIRS ).filter(
-    ( dir ) => dir !== OPPOSITE[ g.dir ] && canMove( grid, g.x, g.y, dir, 'ghost' )
-  );
-  // Sin salida (callejon): permitir el giro de 180.
-  const choices = options.length ? options : [ '' + OPPOSITE[ g.dir ] ];
-
-  if ( g.kind === 'hunter' ) {
-    g.dir = stepToward( game, g, {
-      x: Math.round( p.x ),
-      y: Math.round( p.y ),
-    } );
-  } else {
-    g.dir = choices[ Math.floor( Math.random() * choices.length ) ];
+  if ( ghost.kind === 'chaser' ) {
+    return { x: px, y: py };
   }
+
+  if ( ghost.kind === 'ambusher' ) {
+    return {
+      x: px + PINK_AHEAD * pd.x,
+      y: py + PINK_AHEAD * pd.y,
+    };
+  }
+
+  if ( ghost.kind === 'flanker' ) {
+    const ahead = {
+      x: px + CYAN_AHEAD * pd.x,
+      y: py + CYAN_AHEAD * pd.y,
+    };
+    const chaser = game.ghosts.find( ( g ) => g.kind === 'chaser' );
+    const cx = Math.round( chaser.x );
+    const cy = Math.round( chaser.y );
+    return { x: 2 * ahead.x - cx, y: 2 * ahead.y - cy };
+  }
+
+  // shy: persigue a Pac-Man si esta lejos; si esta cerca, huye a la esquina.
+  const gx = Math.round( ghost.x );
+  const gy = Math.round( ghost.y );
+  const dx = gx - px;
+  const dy = gy - py;
+  if ( Math.hypot( dx, dy ) > SHY_DISTANCE ) {
+    return { x: px, y: py };
+  }
+  return { x: SHY_CORNER.x, y: SHY_CORNER.y };
+}
+
+function decideGhost( game, g ) {
+  g.dir = stepToward( game, g, ghostTarget( game, g ) );
 }
 
 function moveGhost( game, g ) {
