@@ -12,6 +12,7 @@ const OPPOSITE = { left: 'right', right: 'left', up: 'down', down: 'up' };
 
 const PACMAN_SPEED = 1 / 12; // 5 celdas/s a 60 ticks/s
 const GHOST_SPEED = 1 / 15; // 4 celdas/s a 60 ticks/s
+const POWER_PELLET_SCORE = 50;
 
 // Orden de desempate para elegir direccion entre rutas de igual longitud.
 const TARGET_TIE_BREAK = [ 'up', 'left', 'down', 'right' ];
@@ -131,6 +132,11 @@ function movePacman( game ) {
       game.dotsRemaining--;
       game.release.dotsEaten++;
       game.release.idleTicks = 0;
+    }
+    // Comer power pellet.
+    else if ( grid[ p.y ][ p.x ] === 4 ) {
+      grid[ p.y ][ p.x ] = 0;
+      game.score += POWER_PELLET_SCORE;
     }
     // Si no puede seguir, se detiene en la celda.
     if ( !canMove( grid, p.x, p.y, p.dir, 'pacman' ) ) return;
