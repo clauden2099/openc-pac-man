@@ -6,8 +6,13 @@ const ctx = canvas.getContext( '2d' );
 const overlay = document.getElementById( 'overlay' );
 const actionBtn = document.getElementById( 'action-btn' );
 
+// Simulacion a paso fijo de 60 Hz.
+const STEP_MS = 1000 / 60;
+const MAX_FRAME_MS = 250;
+
 let game = createGame();
-let frame = 0;
+let lastTime = performance.now();
+let accumulator = 0;
 
 const KEY_DIR = {
   ArrowLeft: 'left',
@@ -34,20 +39,36 @@ function showOverlay( title, cls, btnLabel ) {
 function startGame() {
   game = createGame();
   game.state = 'playing';
+  accumulator = 0;
+  lastTime = performance.now();
   overlay.classList.remove( 'show' );
 }
 
 if ( actionBtn ) actionBtn.addEventListener( 'click', startGame );
 
-function loop() {
-  frame++;
+function loop( now ) {
+  const delta = Math.max( 0, Math.min( now - lastTime, MAX_FRAME_MS ) );
+  lastTime = now;
+
   if ( game.state === 'playing' ) {
-    update( game );
+    // Tope tambien al acumulado para no ejecutar mas de 15 updates de golpe.
+    accumulator = Math.min( accumulator + delta, MAX_FRAME_MS );
+    while ( accumulator >= STEP_MS ) {
+      update( game );
+      accumulator -= STEP_MS;
+      if ( game.state !== 'playing' ) {
+        accumulator = 0;
+        break;
+      }
+    }
     if ( game.state === 'won' ) showOverlay( 'GANASTE', 'win', 'Reiniciar' );
     else if ( game.state === 'lost' ) showOverlay( 'PERDISTE', 'lose', 'Reiniciar' );
+  } else {
+    accumulator = 0;
   }
-  draw( ctx, game, frame );
+
+  draw( ctx, game, game.ticks );
   requestAnimationFrame( loop );
 }
 
-loop();
+requestAnimationFrame( loop );

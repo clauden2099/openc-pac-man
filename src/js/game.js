@@ -10,8 +10,8 @@ const DIRS = {
 };
 const OPPOSITE = { left: 'right', right: 'left', up: 'down', down: 'up' };
 
-const PACMAN_SPEED = 0.125; // 1/8 celda/frame -> alinea cada 8 frames
-const GHOST_SPEED = 0.1;    // 1/10 celda/frame
+const PACMAN_SPEED = 1 / 12; // 5 celdas/s a 60 ticks/s
+const GHOST_SPEED = 1 / 15; // 4 celdas/s a 60 ticks/s
 
 // Orden de desempate para elegir direccion entre rutas de igual longitud.
 const TARGET_TIE_BREAK = [ 'up', 'left', 'down', 'right' ];
@@ -37,6 +37,7 @@ function createGame() {
     score: 0,
     lives: 3,
     dotsRemaining: dots,
+    ticks: 0,
     grid,
     pacman: {
       x: PACMAN_START.x,
@@ -299,6 +300,7 @@ function collides( a, b ) {
 }
 
 function update( game ) {
+  game.ticks++;
   movePacman( game );
   game.ghosts.forEach( ( g ) => moveGhost( game, g ) );
 
