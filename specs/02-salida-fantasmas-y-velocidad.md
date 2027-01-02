@@ -1,6 +1,6 @@
 # SPEC 02 — Salida escalonada de fantasmas y ritmo de juego
 
-> **Estado:** Approved
+> **Estado:** Implemented
 > **Depende de:** SPEC 01
 > **Fecha:** 2027-01-01
 > **Objetivo:** Sacar a los fantasmas de la pen de forma escalonada, con el chaser ya fuera, y reducir la velocidad de Pac-Man y de los fantasmas mediante un paso fijo de 60 Hz.
