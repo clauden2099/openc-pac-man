@@ -1,6 +1,6 @@
 # SPEC 01 — Cuatro fantasmas con personalidad propia
 
-> **Estado:** Approved
+> **Estado:** Implemented
 > **Depende de:** Ninguna
 > **Fecha:** 2027-01-01
 > **Objetivo:** Dar a los cuatro fantasmas cuatro comportamientos distintos y deterministas, con un perseguidor agresivo que sigue la ruta más corta hacia Pac-Man.
