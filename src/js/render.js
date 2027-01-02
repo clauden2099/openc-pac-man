@@ -79,7 +79,7 @@ function drawDots( ctx, grid ) {
   }
 }
 
-function drawPacman( ctx, p, frame ) {
+function drawPacman( ctx, p, ticks ) {
   const { cx, cy } = cellCenter( p.x, p.y );
   let rot = 0;
   if ( p.dir === 'right' ) rot = 0;
@@ -87,8 +87,8 @@ function drawPacman( ctx, p, frame ) {
   else if ( p.dir === 'left' ) rot = Math.PI;
   else if ( p.dir === 'up' ) rot = -Math.PI / 2;
 
-  // Boca animada: abre/cierra con el frame.
-  const open = ( Math.sin( frame * 0.3 ) * 0.5 + 0.5 ) * 0.28 + 0.02;
+  // Boca animada: abre/cierra con los ticks simulados.
+  const open = ( Math.sin( ticks * 0.3 ) * 0.5 + 0.5 ) * 0.28 + 0.02;
 
   ctx.fillStyle = '#ffff00';
   ctx.beginPath();
@@ -98,8 +98,13 @@ function drawPacman( ctx, p, frame ) {
   ctx.fill();
 }
 
-function drawGhost( ctx, g, color ) {
-  const { cx, cy } = cellCenter( g.x, g.y );
+function drawGhost( ctx, g, color, ticks ) {
+  const { cx, cy: baseCy } = cellCenter( g.x, g.y );
+  // Rebote solo visual de los fantasmas que esperan en la pen.
+  const bounce = g.mode === 'waiting'
+    ? 4 * Math.sin( ticks * 2 * Math.PI / 60 )
+    : 0;
+  const cy = baseCy + bounce;
   const r = TILE / 2 - 1;
   const top = cy - r;
   const bottom = cy + r;
@@ -151,7 +156,7 @@ const GHOST_COLORS = {
   shy: "#ffb852",
 };
 
-function draw( ctx, game, frame ) {
+function draw( ctx, game, ticks ) {
   const grid = game.grid;
   const W = grid[ 0 ].length;
   const H = grid.length;
@@ -162,9 +167,9 @@ function draw( ctx, game, frame ) {
   drawWalls( ctx, grid );
   drawDoor( ctx, grid );
   drawDots( ctx, grid );
-  drawPacman( ctx, game.pacman, frame );
+  drawPacman( ctx, game.pacman, ticks );
   game.ghosts.forEach( ( g ) =>
-    drawGhost( ctx, g, GHOST_COLORS[ g.kind ] || '#ff0000' )
+    drawGhost( ctx, g, GHOST_COLORS[ g.kind ] || '#ff0000', ticks )
   );
   drawHUD( ctx, game, W );
 }
