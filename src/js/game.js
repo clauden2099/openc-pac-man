@@ -311,11 +311,23 @@ function ghostTarget( game, ghost ) {
   return { x: SHY_CORNER.x, y: SHY_CORNER.y };
 }
 
+function randomFrightenedDir( game, g ) {
+  const options = Object.keys( DIRS ).filter(
+    ( dir ) =>
+      dir !== OPPOSITE[ g.dir ] &&
+      canMove( game.grid, g.x, g.y, dir, 'ghost' )
+  );
+  if ( !options.length ) return OPPOSITE[ g.dir ];
+  return options[ Math.floor( Math.random() * options.length ) ];
+}
+
 function decideGhost( game, g ) {
   if ( g.mode === 'exiting' ) {
     g.dir = stepToward( game, g, EXIT_TILE );
   } else if ( g.mode === 'returning' ) {
     g.dir = stepToward( game, g, RETURN_TILE );
+  } else if ( g.mode === 'free' && g.frightened ) {
+    g.dir = randomFrightenedDir( game, g );
   } else {
     g.dir = stepToward( game, g, ghostTarget( game, g ) );
   }
