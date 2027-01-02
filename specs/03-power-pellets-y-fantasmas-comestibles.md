@@ -1,6 +1,6 @@
 # SPEC 03 — Power pellets y fantasmas comestibles
 
-> **Estado:** Aprobado
+> **Estado:** Implemented
 > **Depende de:** SPEC 01, SPEC 02
 > **Fecha:** 2027-01-01
 > **Objetivo:** Añadir cuatro power pellets clásicos que activan durante 360 ticks un modo asustado en el que los fantasmas cambian de comportamiento, son comestibles con puntuación en cadena y vuelven a la pen como ojos al ser comidos.
