@@ -72,27 +72,35 @@ function aligned( v ) {
   return Math.abs( v - Math.round( v ) ) < 1e-3;
 }
 
+// Celdas interiores de la pen (sin contar la puerta de la fila 12).
+function isPenInterior( x, y ) {
+  return x >= 11 && x <= 16 && y >= 13 && y <= 15;
+}
+
 // Una celda es muro para el actor dado?
-//   pacman: bloqueado por pared (1) y puerta (3)
-//   ghost:  bloqueado solo por pared (1)
-function isWall( grid, x, y, actor ) {
+//   pacman: bloqueado por pared (1), puerta (3) e interior de la pen
+//   ghost:  bloqueado por pared (1); puerta y pen solo con allowPen
+function isWall( grid, x, y, actor, allowPen = false ) {
   if ( y < 0 || y >= grid.length ) return true;
   if ( x < 0 || x >= grid[ 0 ].length ) return true;
   const v = grid[ y ][ x ];
   if ( v === 1 ) return true;
-  if ( v === 3 && actor === 'pacman' ) return true;
+  if ( actor === 'pacman' ) return v === 3 || isPenInterior( x, y );
+  if ( actor === 'ghost' && !allowPen ) {
+    return v === 3 || isPenInterior( x, y );
+  }
   return false;
 }
 
 // Puede el actor avanzar desde (x,y) en la direccion dir?
-function canMove( grid, x, y, dir, actor ) {
+function canMove( grid, x, y, dir, actor, allowPen = false ) {
   const d = DIRS[ dir ];
   if ( !d ) return false;
   const tx = x + d.x;
   const ty = y + d.y;
   // Tunel: salir por un borde en la fila del tunel siempre es valido.
   if ( ty === TUNNEL_ROW && ( tx < 0 || tx >= grid[ 0 ].length ) ) return true;
-  return !isWall( grid, tx, ty, actor );
+  return !isWall( grid, tx, ty, actor, allowPen );
 }
 
 function wrapTunnel( a, width ) {
@@ -134,24 +142,32 @@ function movePacman( game ) {
   wrapTunnel( p, width );
 }
 
+// Una celda es transitable para un fantasma segun allowPen.
+function isGhostTileOpen( x, y, allowPen ) {
+  if ( y < 0 || y >= MAZE.length ) return false;
+  if ( x < 0 || x >= MAZE[ 0 ].length ) return false;
+  const v = MAZE[ y ][ x ];
+  if ( v === 1 ) return false;
+  if ( !allowPen && ( v === 3 || isPenInterior( x, y ) ) ) return false;
+  return true;
+}
+
 // Convierte un objetivo bruto en una celda transitable para fantasmas.
-// Si ya es transitable lo devuelve sin cambios; si es muro o cae fuera del
-// laberinto elige la celda transitable mas cercana por Manhattan, con
-// desempate por menor y y luego menor x.
-function nearestGhostTile( raw ) {
+// Si ya es transitable lo devuelve sin cambios; si es muro, cae fuera del
+// laberinto o (sin allowPen) entra en la puerta o la pen, elige la celda
+// transitable mas cercana por Manhattan, con desempate por menor y y menor x.
+function nearestGhostTile( raw, allowPen = false ) {
   const H = MAZE.length;
   const W = MAZE[ 0 ].length;
   const rx = Math.round( raw.x );
   const ry = Math.round( raw.y );
-  const inside =
-    ry >= 0 && ry < H && rx >= 0 && rx < W && MAZE[ ry ][ rx ] !== 1;
-  if ( inside ) return { x: rx, y: ry };
+  if ( isGhostTileOpen( rx, ry, allowPen ) ) return { x: rx, y: ry };
 
   let best = null;
   let bestDist = Infinity;
   for ( let y = 0; y < H; y++ ) {
     for ( let x = 0; x < W; x++ ) {
-      if ( MAZE[ y ][ x ] === 1 ) continue;
+      if ( !isGhostTileOpen( x, y, allowPen ) ) continue;
       const dist = Math.abs( x - raw.x ) + Math.abs( y - raw.y );
       if ( dist < bestDist ) {
         bestDist = dist;
@@ -164,7 +180,7 @@ function nearestGhostTile( raw ) {
 
 // Distancia BFS minima desde cada celda transitable hasta el objetivo.
 // Muros y celdas inalcanzables quedan en Infinity; el objetivo en 0.
-function bfsDistances( target ) {
+function bfsDistances( target, allowPen = false ) {
   const H = MAZE.length;
   const W = MAZE[ 0 ].length;
   const dist = [];
@@ -180,7 +196,7 @@ function bfsDistances( target ) {
     const cell = queue[ head++ ];
     const nextDist = dist[ cell.y ][ cell.x ] + 1;
     for ( const dir of Object.keys( DIRS ) ) {
-      if ( !canMove( MAZE, cell.x, cell.y, dir, 'ghost' ) ) continue;
+      if ( !canMove( MAZE, cell.x, cell.y, dir, 'ghost', allowPen ) ) continue;
       const d = DIRS[ dir ];
       let nx = cell.x + d.x;
       let ny = cell.y + d.y;
@@ -198,16 +214,18 @@ function bfsDistances( target ) {
 
 // Elige la direccion hacia el objetivo bruto usando BFS, sin modificar el
 // fantasma. Respeta la regla de no reversa salvo en callejones sin salida.
+// allowPen solo se activa para fantasmas en modo exiting.
 function stepToward( game, ghost, rawTarget ) {
   const grid = game.grid;
   const W = grid[ 0 ].length;
-  const target = nearestGhostTile( rawTarget );
-  const dist = bfsDistances( target );
+  const allowPen = ghost.mode === 'exiting';
+  const target = nearestGhostTile( rawTarget, allowPen );
+  const dist = bfsDistances( target, allowPen );
 
   const options = Object.keys( DIRS ).filter(
     ( dir ) =>
       dir !== OPPOSITE[ ghost.dir ] &&
-      canMove( grid, ghost.x, ghost.y, dir, 'ghost' )
+      canMove( grid, ghost.x, ghost.y, dir, 'ghost', allowPen )
   );
   // Sin salida (callejon): permitir el giro de 180.
   const choices = options.length ? options : [ OPPOSITE[ ghost.dir ] ];
@@ -312,7 +330,9 @@ function moveGhost( game, g ) {
       g.mode = 'free';
     }
     decideGhost( game, g );
-    if ( !canMove( grid, g.x, g.y, g.dir, 'ghost' ) ) return;
+    if ( !canMove( grid, g.x, g.y, g.dir, 'ghost', g.mode === 'exiting' ) ) {
+      return;
+    }
   }
 
   const d = DIRS[ g.dir ];
