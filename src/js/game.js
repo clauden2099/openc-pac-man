@@ -13,6 +13,7 @@ const OPPOSITE = { left: 'right', right: 'left', up: 'down', down: 'up' };
 const PACMAN_SPEED = 1 / 12; // 5 celdas/s a 60 ticks/s
 const GHOST_SPEED = 1 / 15; // 4 celdas/s a 60 ticks/s
 const POWER_PELLET_SCORE = 50;
+const POWER_TICKS = 360; // 6 s a 60 Hz
 
 // Orden de desempate para elegir direccion entre rutas de igual longitud.
 const TARGET_TIE_BREAK = [ 'up', 'left', 'down', 'right' ];
@@ -60,11 +61,17 @@ function createGame() {
       speed: GHOST_SPEED,
       kind: g.kind,
       mode: g.kind === 'chaser' ? 'free' : 'waiting',
+      frightened: false,
+      justReversed: false,
     } ) ),
     release: {
       dotsEaten: 0,
       idleTicks: 0,
       nextIndex: 0,
+    },
+    power: {
+      ticksLeft: 0,
+      combo: 0,
     },
   };
 }
@@ -137,6 +144,7 @@ function movePacman( game ) {
     else if ( grid[ p.y ][ p.x ] === 4 ) {
       grid[ p.y ][ p.x ] = 0;
       game.score += POWER_PELLET_SCORE;
+      startPower( game );
     }
     // Si no puede seguir, se detiene en la celda.
     if ( !canMove( grid, p.x, p.y, p.dir, 'pacman' ) ) return;
@@ -322,11 +330,26 @@ function updateRelease( game ) {
   }
 }
 
+function startPower( game ) {
+  game.power.ticksLeft = POWER_TICKS;
+  game.power.combo = 0;
+  for ( const g of game.ghosts ) {
+    if ( g.mode === 'returning' ) continue;
+    g.frightened = true;
+    if ( g.mode === 'free' ) {
+      g.dir = OPPOSITE[ g.dir ];
+      g.justReversed = true;
+    }
+  }
+}
+
 function moveGhost( game, g ) {
   if ( g.mode === 'waiting' ) return;
 
   const grid = game.grid;
   const width = grid[ 0 ].length;
+  const justReversed = g.justReversed;
+  g.justReversed = false;
 
   if ( aligned( g.x ) && aligned( g.y ) ) {
     g.x = Math.round( g.x );
@@ -335,7 +358,7 @@ function moveGhost( game, g ) {
          g.y === 11 && ( g.x === 13 || g.x === 14 ) ) {
       g.mode = 'free';
     }
-    decideGhost( game, g );
+    if ( !justReversed ) decideGhost( game, g );
     if ( !canMove( grid, g.x, g.y, g.dir, 'ghost', g.mode === 'exiting' ) ) {
       return;
     }
@@ -358,10 +381,15 @@ function resetPositions( game ) {
     g.y = GHOST_STARTS[ i ].y;
     g.dir = GHOST_STARTS[ i ].dir;
     g.mode = g.kind === 'chaser' ? 'free' : 'waiting';
+    g.speed = GHOST_SPEED;
+    g.frightened = false;
+    g.justReversed = false;
   } );
   game.release.dotsEaten = 0;
   game.release.idleTicks = 0;
   game.release.nextIndex = 0;
+  game.power.ticksLeft = 0;
+  game.power.combo = 0;
 }
 
 function collides( a, b ) {
@@ -390,6 +418,14 @@ function update( game ) {
   }
 
   if ( game.dotsRemaining <= 0 ) game.state = 'won';
+
+  if ( game.state === 'playing' && game.power.ticksLeft > 0 ) {
+    game.power.ticksLeft--;
+    if ( game.power.ticksLeft === 0 ) {
+      for ( const g of game.ghosts ) g.frightened = false;
+      game.power.combo = 0;
+    }
+  }
 }
 
 window.createGame = createGame;
