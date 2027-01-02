@@ -5,6 +5,10 @@ const TILE = 20;
 const WALL_COLOR = '#2121ff';
 const DOOR_COLOR = '#ffb8ff';
 const DOT_COLOR = '#ffb897';
+const FRIGHTENED_COLOR = '#2121ff';
+const FRIGHTENED_FLASH_COLOR = '#ffffff';
+const FRIGHTENED_FLASH_TICKS = 120; // últimos 2 s
+const FRIGHTENED_FLASH_INTERVAL = 15; // ticks por cambio de color
 
 function cellCenter( x, y ) {
   return { cx: x * TILE + TILE / 2, cy: y * TILE + TILE / 2 };
@@ -70,10 +74,12 @@ function drawDots( ctx, grid ) {
   ctx.fillStyle = DOT_COLOR;
   for ( let y = 0; y < grid.length; y++ ) {
     for ( let x = 0; x < grid[ 0 ].length; x++ ) {
-      if ( grid[ y ][ x ] !== 2 ) continue;
+      const tile = grid[ y ][ x ];
+      if ( tile !== 2 && tile !== 4 ) continue;
       const { cx, cy } = cellCenter( x, y );
+      const radius = tile === 4 ? TILE / 4 : 2.5;
       ctx.beginPath();
-      ctx.arc( cx, cy, 2.5, 0, Math.PI * 2 );
+      ctx.arc( cx, cy, radius, 0, Math.PI * 2 );
       ctx.fill();
     }
   }
@@ -106,22 +112,23 @@ function drawGhost( ctx, g, color, ticks ) {
     : 0;
   const cy = baseCy + bounce;
   const r = TILE / 2 - 1;
-  const top = cy - r;
   const bottom = cy + r;
   const left = cx - r;
   const right = cx + r;
 
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.arc( cx, cy - 1, r, Math.PI, 0, false ); // cabeza
-  ctx.lineTo( right, bottom );
-  // falda ondulada (3 picos)
-  ctx.lineTo( right - r * 0.66, bottom - 4 );
-  ctx.lineTo( cx, bottom );
-  ctx.lineTo( left + r * 0.66, bottom - 4 );
-  ctx.lineTo( left, bottom );
-  ctx.closePath();
-  ctx.fill();
+  if ( g.mode !== 'returning' ) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc( cx, cy - 1, r, Math.PI, 0, false ); // cabeza
+    ctx.lineTo( right, bottom );
+    // falda ondulada (3 picos)
+    ctx.lineTo( right - r * 0.66, bottom - 4 );
+    ctx.lineTo( cx, bottom );
+    ctx.lineTo( left + r * 0.66, bottom - 4 );
+    ctx.lineTo( left, bottom );
+    ctx.closePath();
+    ctx.fill();
+  }
 
   // ojos mirando segun direccion
   const dir = DIRS[ g.dir ] || { x: 0, y: 0 };
@@ -137,6 +144,15 @@ function drawGhost( ctx, g, color, ticks ) {
     ctx.arc( cx + off + ex, cy - 1 + ey, 1.5, 0, Math.PI * 2 );
     ctx.fill();
   }
+}
+
+function frightenedColor( game ) {
+  if ( game.power.ticksLeft > FRIGHTENED_FLASH_TICKS ) {
+    return FRIGHTENED_COLOR;
+  }
+  return Math.floor( game.power.ticksLeft / FRIGHTENED_FLASH_INTERVAL ) % 2 === 0
+    ? FRIGHTENED_FLASH_COLOR
+    : FRIGHTENED_COLOR;
 }
 
 function drawHUD( ctx, game, W ) {
@@ -168,9 +184,12 @@ function draw( ctx, game, ticks ) {
   drawDoor( ctx, grid );
   drawDots( ctx, grid );
   drawPacman( ctx, game.pacman, ticks );
-  game.ghosts.forEach( ( g ) =>
-    drawGhost( ctx, g, GHOST_COLORS[ g.kind ] || '#ff0000', ticks )
-  );
+  game.ghosts.forEach( ( g ) => {
+    const color = g.frightened
+      ? frightenedColor( game )
+      : ( GHOST_COLORS[ g.kind ] || '#ff0000' );
+    drawGhost( ctx, g, color, ticks );
+  } );
   drawHUD( ctx, game, W );
 }
 
