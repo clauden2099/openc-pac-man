@@ -14,6 +14,10 @@ const PACMAN_SPEED = 1 / 12; // 5 celdas/s a 60 ticks/s
 const GHOST_SPEED = 1 / 15; // 4 celdas/s a 60 ticks/s
 const POWER_PELLET_SCORE = 50;
 const POWER_TICKS = 360; // 6 s a 60 Hz
+const GHOST_COMBO_SCORES = [ 200, 400, 800, 1600 ];
+const RETURN_TILE = { x: 13, y: 14 };
+const RETURN_SPEED_FACTOR = 2;
+const RETURN_SUBSTEPS = 2; // dos avances de GHOST_SPEED por tick
 
 // Orden de desempate para elegir direccion entre rutas de igual longitud.
 const TARGET_TIE_BREAK = [ 'up', 'left', 'down', 'right' ];
@@ -232,7 +236,7 @@ function bfsDistances( target, allowPen = false ) {
 function stepToward( game, ghost, rawTarget ) {
   const grid = game.grid;
   const W = grid[ 0 ].length;
-  const allowPen = ghost.mode === 'exiting';
+  const allowPen = ghost.mode === 'exiting' || ghost.mode === 'returning';
   const target = nearestGhostTile( rawTarget, allowPen );
   const dist = bfsDistances( target, allowPen );
 
@@ -310,6 +314,8 @@ function ghostTarget( game, ghost ) {
 function decideGhost( game, g ) {
   if ( g.mode === 'exiting' ) {
     g.dir = stepToward( game, g, EXIT_TILE );
+  } else if ( g.mode === 'returning' ) {
+    g.dir = stepToward( game, g, RETURN_TILE );
   } else {
     g.dir = stepToward( game, g, ghostTarget( game, g ) );
   }
@@ -343,31 +349,52 @@ function startPower( game ) {
   }
 }
 
-function moveGhost( game, g ) {
-  if ( g.mode === 'waiting' ) return;
-
+function stepGhost( game, g, distance, skipDecision ) {
   const grid = game.grid;
   const width = grid[ 0 ].length;
-  const justReversed = g.justReversed;
-  g.justReversed = false;
 
   if ( aligned( g.x ) && aligned( g.y ) ) {
     g.x = Math.round( g.x );
     g.y = Math.round( g.y );
+    if ( g.mode === 'returning' &&
+         g.x === RETURN_TILE.x && g.y === RETURN_TILE.y ) {
+      g.mode = 'exiting';
+      g.speed = GHOST_SPEED;
+      g.frightened = false;
+      g.justReversed = false;
+    }
     if ( g.mode === 'exiting' &&
          g.y === 11 && ( g.x === 13 || g.x === 14 ) ) {
       g.mode = 'free';
     }
-    if ( !justReversed ) decideGhost( game, g );
-    if ( !canMove( grid, g.x, g.y, g.dir, 'ghost', g.mode === 'exiting' ) ) {
-      return;
+    if ( !skipDecision ) decideGhost( game, g );
+    const allowPen = g.mode === 'exiting' || g.mode === 'returning';
+    if ( !canMove( grid, g.x, g.y, g.dir, 'ghost', allowPen ) ) {
+      return false;
     }
   }
 
   const d = DIRS[ g.dir ];
-  g.x += d.x * g.speed;
-  g.y += d.y * g.speed;
+  g.x += d.x * distance;
+  g.y += d.y * distance;
   wrapTunnel( g, width );
+  return true;
+}
+
+function moveGhost( game, g ) {
+  if ( g.mode === 'waiting' ) return;
+
+  const justReversed = g.justReversed;
+  g.justReversed = false;
+  const substeps = g.mode === 'returning' ? RETURN_SUBSTEPS : 1;
+  let skipDecision = justReversed;
+
+  for ( let i = 0; i < substeps; i++ ) {
+    const distance = g.mode === 'returning' ? GHOST_SPEED : g.speed;
+    const moved = stepGhost( game, g, distance, skipDecision );
+    skipDecision = false;
+    if ( !moved || g.mode !== 'returning' ) return;
+  }
 }
 
 function resetPositions( game ) {
@@ -405,15 +432,27 @@ function update( game ) {
   updateRelease( game );
   game.ghosts.forEach( ( g ) => moveGhost( game, g ) );
 
-  for ( const g of game.ghosts ) {
-    if ( collides( game.pacman, g ) ) {
-      game.lives--;
-      if ( game.lives <= 0 ) {
-        game.state = 'lost';
-        return;
-      }
-      resetPositions( game );
-      break;
+  const dangerous = game.ghosts.find(
+    ( g ) => g.mode !== 'returning' && !g.frightened && collides( game.pacman, g )
+  );
+  if ( dangerous ) {
+    game.lives--;
+    if ( game.lives <= 0 ) {
+      game.state = 'lost';
+      return;
+    }
+    resetPositions( game );
+  } else {
+    for ( const g of game.ghosts ) {
+      if ( g.mode === 'returning' || !g.frightened ) continue;
+      if ( !collides( game.pacman, g ) ) continue;
+      const index = Math.min( game.power.combo, GHOST_COMBO_SCORES.length - 1 );
+      game.score += GHOST_COMBO_SCORES[ index ];
+      game.power.combo++;
+      g.mode = 'returning';
+      g.frightened = false;
+      g.justReversed = false;
+      g.speed = GHOST_SPEED * RETURN_SPEED_FACTOR;
     }
   }
 
