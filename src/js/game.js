@@ -22,6 +22,12 @@ const CYAN_AHEAD = 2; // celdas por delante para flanker
 const SHY_DISTANCE = 8; // umbral euclidiano para shy
 const SHY_CORNER = { x: 1, y: 29 }; // esquina inferior izquierda transitable
 
+// Constantes de liberacion de la pen.
+const RELEASE_ORDER = [ 'ambusher', 'flanker', 'shy' ];
+const RELEASE_DOTS = { ambusher: 0, flanker: 30, shy: 60 };
+const RELEASE_IDLE_TICKS = 240; // 4 s a 60 Hz
+const EXIT_TILE = { x: 13, y: 11 };
+
 // Crea una partida nueva. Copia MAZE (pristino) a game.grid para poder comer
 // dots sin destruir el original, y reiniciar.
 function createGame() {
@@ -49,10 +55,16 @@ function createGame() {
     ghosts: GHOST_STARTS.map( ( g ) => ( {
       x: g.x,
       y: g.y,
-      dir: 'up',
+      dir: g.dir,
       speed: GHOST_SPEED,
       kind: g.kind,
+      mode: g.kind === 'chaser' ? 'free' : 'waiting',
     } ) ),
+    release: {
+      dotsEaten: 0,
+      idleTicks: 0,
+      nextIndex: 0,
+    },
   };
 }
 
@@ -109,6 +121,8 @@ function movePacman( game ) {
       grid[ p.y ][ p.x ] = 0;
       game.score += 10;
       game.dotsRemaining--;
+      game.release.dotsEaten++;
+      game.release.idleTicks = 0;
     }
     // Si no puede seguir, se detiene en la celda.
     if ( !canMove( grid, p.x, p.y, p.dir, 'pacman' ) ) return;
@@ -262,16 +276,41 @@ function ghostTarget( game, ghost ) {
 }
 
 function decideGhost( game, g ) {
-  g.dir = stepToward( game, g, ghostTarget( game, g ) );
+  if ( g.mode === 'exiting' ) {
+    g.dir = stepToward( game, g, EXIT_TILE );
+  } else {
+    g.dir = stepToward( game, g, ghostTarget( game, g ) );
+  }
+}
+
+// Libera al siguiente fantasma de RELEASE_ORDER cuando se alcanza su umbral
+// de dots comidos o el temporizador de inactividad.
+function updateRelease( game ) {
+  const release = game.release;
+  if ( release.nextIndex >= RELEASE_ORDER.length ) return;
+  if ( release.dotsEaten >= RELEASE_DOTS[ RELEASE_ORDER[ release.nextIndex ] ] ||
+       release.idleTicks >= RELEASE_IDLE_TICKS ) {
+    const kind = RELEASE_ORDER[ release.nextIndex ];
+    const ghost = game.ghosts.find( ( g ) => g.kind === kind );
+    if ( ghost ) ghost.mode = 'exiting';
+    release.nextIndex++;
+    release.idleTicks = 0;
+  }
 }
 
 function moveGhost( game, g ) {
+  if ( g.mode === 'waiting' ) return;
+
   const grid = game.grid;
   const width = grid[ 0 ].length;
 
   if ( aligned( g.x ) && aligned( g.y ) ) {
     g.x = Math.round( g.x );
     g.y = Math.round( g.y );
+    if ( g.mode === 'exiting' &&
+         g.y === 11 && ( g.x === 13 || g.x === 14 ) ) {
+      g.mode = 'free';
+    }
     decideGhost( game, g );
     if ( !canMove( grid, g.x, g.y, g.dir, 'ghost' ) ) return;
   }
@@ -291,8 +330,12 @@ function resetPositions( game ) {
   game.ghosts.forEach( ( g, i ) => {
     g.x = GHOST_STARTS[ i ].x;
     g.y = GHOST_STARTS[ i ].y;
-    g.dir = 'up';
+    g.dir = GHOST_STARTS[ i ].dir;
+    g.mode = g.kind === 'chaser' ? 'free' : 'waiting';
   } );
+  game.release.dotsEaten = 0;
+  game.release.idleTicks = 0;
+  game.release.nextIndex = 0;
 }
 
 function collides( a, b ) {
@@ -301,7 +344,11 @@ function collides( a, b ) {
 
 function update( game ) {
   game.ticks++;
+  if ( game.release.nextIndex < RELEASE_ORDER.length ) {
+    game.release.idleTicks++;
+  }
   movePacman( game );
+  updateRelease( game );
   game.ghosts.forEach( ( g ) => moveGhost( game, g ) );
 
   for ( const g of game.ghosts ) {
